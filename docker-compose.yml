@@ -1,0 +1,84 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: bench_postgres
+    environment:
+      POSTGRES_USER: bench
+      POSTGRES_PASSWORD: bench1234
+      POSTGRES_DB: bench_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./sql/pg:/docker-entrypoint-initdb.d
+    # [공정성] MySQL innodb_buffer_pool_size=512MB 와 동일하게 맞춤
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=512MB"
+      - "-c"
+      - "effective_cache_size=1GB"
+      - "-c"
+      - "max_connections=200"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bench -d bench_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  timescale:
+    # 버전 고정: latest-pg16 은 재빌드 시 버전이 바뀔 수 있어 재현성 저하
+    image: timescale/timescaledb:2.15.3-pg16
+    container_name: bench_timescale
+    environment:
+      POSTGRES_USER: bench
+      POSTGRES_PASSWORD: bench1234
+      POSTGRES_DB: bench_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - ts_data:/var/lib/postgresql/data
+      - ./sql/timescale:/docker-entrypoint-initdb.d
+    # [공정성] PostgreSQL / MySQL 과 동일한 512MB 버퍼
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=512MB"
+      - "-c"
+      - "effective_cache_size=1GB"
+      - "-c"
+      - "max_connections=200"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bench -d bench_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mysql:
+    image: mysql:8.0
+    container_name: bench_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root1234
+      MYSQL_DATABASE: bench_db
+      MYSQL_USER: bench
+      MYSQL_PASSWORD: bench1234
+    ports:
+      - "3306:3306"
+    volumes:
+      - my_data:/var/lib/mysql
+      - ./sql/mysql:/docker-entrypoint-initdb.d
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=512M
+      - --innodb-log-file-size=256M
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-ubench", "-pbench1234"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pg_data:
+  ts_data:
+  my_data:
